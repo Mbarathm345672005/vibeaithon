@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Manager Dashboard - Mettle Clone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="flex h-screen">
+        <!-- Left Navigation -->
+        <aside class="w-64 bg-gray-800 text-white p-4 flex flex-col">
+            <h1 class="text-2xl font-bold mb-8">IT Dashboard</h1>
+            <nav class="flex-grow">
+                <ul>
+                    <li class="mb-4"><a href="#" class="block p-2 rounded hover:bg-gray-700">Pending Requests</a></li>
+                </ul>
+            </nav>
+            <div>
+                <button id="logoutBtn" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded w-full">Logout</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-8 overflow-y-auto">
+            <h2 class="text-3xl font-bold mb-6">Admin Approval Requests</h2>
+            
+            <div id="requests-container" class="bg-white p-6 rounded-lg shadow-md">
+                <h3 class="text-xl font-semibold mb-4 border-b pb-2">Pending Admins</h3>
+                <div id="loading" class="text-center p-4">Loading requests...</div>
+                <div id="error-message" class="hidden text-red-500 bg-red-100 p-3 rounded-md"></div>
+                <ul id="pending-list" class="space-y-4">
+                    <!-- Pending admins will be dynamically inserted here -->
+                </ul>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ** THE FIX IS HERE **: Define the correct base URL for the API server
+        const API_BASE_URL = 'http://localhost:5000';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchPendingAdmins();
+
+            document.getElementById('logoutBtn').addEventListener('click', () => {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                window.location.href = 'auth.html';
+            });
+        });
+
+        async function fetchPendingAdmins() {
+            const loadingDiv = document.getElementById('loading');
+            const errorDiv = document.getElementById('error-message');
+            const pendingList = document.getElementById('pending-list');
+            
+            const token = localStorage.getItem('token');
+
+            if (!token) {
+                errorDiv.textContent = 'Authorization Error. Please log in.';
+                errorDiv.classList.remove('hidden');
+                loadingDiv.style.display = 'none';
+                return;
+            }
+
+            try {
+                // ** THE FIX IS HERE **: Use the full URL for the API call
+                const response = await fetch(`${API_BASE_URL}/api/admin/pending`, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}` 
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to fetch requests. Status: ' + response.status);
+                }
+
+                const requests = await response.json();
+                
+                loadingDiv.style.display = 'none';
+                pendingList.innerHTML = '';
+
+                if (requests.length === 0) {
+                    pendingList.innerHTML = '<p class="text-gray-500">No pending admin requests.</p>';
+                } else {
+                    requests.forEach(req => {
+                        const listItem = document.createElement('li');
+                        listItem.className = 'flex justify-between items-center p-3 bg-gray-50 rounded-md border';
+                        listItem.innerHTML = `
+                            <div>
+                                <p class="font-semibold">${req.name}</p>
+                                <p class="text-sm text-gray-600">${req.email}</p>
+                            </div>
+                            <div>
+                                <button onclick="approveAdmin('${req._id}')" class="bg-green-500 hover:bg-green-600 text-white font-bold py-1 px-3 rounded text-sm mr-2">Approve</button>
+                                <button onclick="denyAdmin('${req._id}')" class="bg-red-500 hover:bg-red-600 text-white font-bold py-1 px-3 rounded text-sm">Deny</button>
+                            </div>
+                        `;
+                        pendingList.appendChild(listItem);
+                    });
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                loadingDiv.style.display = 'none';
+                errorDiv.textContent = 'Error fetching requests. You may not be authorized. Please try logging in again.';
+                errorDiv.classList.remove('hidden');
+            }
+        }
+
+        async function approveAdmin(id) {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            try {
+                // ** THE FIX IS HERE **: Use the full URL for the API call
+                const response = await fetch(`${API_BASE_URL}/api/admin/approve/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    fetchPendingAdmins();
+                } else {
+                    alert('Failed to approve admin.');
+                }
+            } catch (error) {
+                console.error('Error approving admin:', error);
+            }
+        }
+
+        async function denyAdmin(id) {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            try {
+                // ** THE FIX IS HERE **: Use the full URL for the API call
+                const response = await fetch(`${API_BASE_URL}/api/admin/deny/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    fetchPendingAdmins();
+                } else {
+                    alert('Failed to deny admin.');
+                }
+            } catch (error) {
+                console.error('Error denying admin:', error);
+            }
+        }
+    </script>
+</body>
+</html>
+

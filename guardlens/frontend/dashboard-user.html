@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Dashboard - Mettle Clone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="flex h-screen">
+        <!-- Left Navigation -->
+        <aside class="w-64 bg-gray-800 text-white p-4 flex flex-col">
+            <h1 class="text-2xl font-bold mb-8">User Panel</h1>
+            <nav class="flex-grow">
+                <ul>
+                    <li class="mb-4"><a href="#" class="block p-2 rounded bg-gray-700">Active Assessments</a></li>
+                    <li class="mb-4"><a href="#" class="block p-2 rounded hover:bg-gray-700">Results</a></li>
+                </ul>
+            </nav>
+            <div>
+                <button id="logoutBtn" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded w-full">Logout</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-8 overflow-y-auto">
+            <h2 class="text-3xl font-bold mb-6">Available Tests</h2>
+            
+            <div id="assessments-container" class="bg-white p-6 rounded-lg shadow-md">
+                <h3 class="text-xl font-semibold mb-4 border-b pb-2">Ready to Start</h3>
+                <div id="loading" class="text-center p-4">Loading available tests...</div>
+                <div id="error-message" class="hidden text-red-500 bg-red-100 p-3 rounded-md"></div>
+                <ul id="assessment-list" class="space-y-4">
+                    <!-- Assessments will be dynamically inserted here -->
+                </ul>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:5000';
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchActiveAssessments();
+
+            document.getElementById('logoutBtn').addEventListener('click', () => {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                window.location.href = 'auth.html';
+            });
+        });
+
+        async function fetchActiveAssessments() {
+            const loadingDiv = document.getElementById('loading');
+            const errorDiv = document.getElementById('error-message');
+            const assessmentList = document.getElementById('assessment-list');
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                errorDiv.textContent = 'Authorization Error. Please log in.';
+                errorDiv.classList.remove('hidden');
+                loadingDiv.style.display = 'none';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/assessments/active`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.msg || `Failed to fetch. Status: ${response.status}`);
+                }
+
+                const assessments = await response.json();
+                
+                loadingDiv.style.display = 'none';
+                assessmentList.innerHTML = '';
+
+                if (assessments.length === 0) {
+                    assessmentList.innerHTML = '<p class="text-gray-500">No active assessments available at the moment.</p>';
+                } else {
+                    assessments.forEach(assessment => {
+                        const listItem = document.createElement('li');
+                        listItem.className = 'flex justify-between items-center p-4 bg-gray-50 rounded-md border';
+                        
+                        listItem.innerHTML = `
+                            <div>
+                                <h3 class="font-semibold text-lg">${assessment.title}</h3>
+                                <p class="text-sm text-gray-500">Created on: ${new Date(assessment.createdAt).toLocaleDateString()}</p>
+                            </div>
+                            <a href="assessment.html?id=${assessment._id}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded transition duration-300">
+                                Start Test
+                            </a>
+                        `;
+                        assessmentList.appendChild(listItem);
+                    });
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                loadingDiv.style.display = 'none';
+                errorDiv.textContent = error.message;
+                errorDiv.classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
+

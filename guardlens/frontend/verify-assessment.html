@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Assessment - Mettle Clone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body class="bg-gray-100 font-sans">
+    <div class="flex h-screen">
+        <aside class="w-64 bg-gray-800 text-white p-4 flex flex-col">
+            <h1 class="text-2xl font-bold mb-8">Admin Panel</h1>
+            <nav class="flex-grow">
+                <ul>
+                    <li class="mb-4"><a href="dashboard-admin.html" class="block p-2 rounded hover:bg-gray-700">Upload Section</a></li>
+                    <li class="mb-4"><a href="#" class="block p-2 rounded hover:bg-gray-700">History</a></li>
+                </ul>
+            </nav>
+            <div>
+                <button id="logoutBtn" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded w-full">Logout</button>
+            </div>
+        </aside>
+
+        <main class="flex-1 p-8 overflow-y-auto">
+            <h2 class="text-3xl font-bold mb-6">Verify Uploaded Document</h2>
+            
+            <div id="verification-container" class="bg-white p-6 rounded-lg shadow-md">
+                <div id="loading" class="text-center p-4">Loading assessment details...</div>
+                <div id="error-message" class="hidden text-red-500 bg-red-100 p-3 rounded-md"></div>
+                
+                <div id="assessment-content" class="hidden">
+                    <h3 class="text-2xl font-semibold mb-4 border-b pb-2" id="assessment-title"></h3>
+                    <div id="questions-list" class="space-y-6 mt-4"></div>
+                    <details class="mt-6">
+                        <summary class="text-sm text-gray-500 cursor-pointer">Show Raw Extracted Text</summary>
+                        <pre id="raw-text" class="whitespace-pre-wrap text-xs text-gray-700 bg-gray-100 p-4 rounded-md mt-2"></pre>
+                    </details>
+                </div>
+
+                <div class="mt-6 flex justify-end space-x-4">
+                    <a href="dashboard-admin.html" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded">Upload Another</a>
+                    <button id="finalize-button" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded">Confirm & Finalize</button>
+                </div>
+                 <div id="success-message" class="hidden mt-4 p-3 bg-green-100 text-green-700 rounded-md"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:5000';
+        let assessmentId; // Make assessmentId available to other functions
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            assessmentId = urlParams.get('id');
+
+            if (assessmentId) {
+                fetchAssessmentDetails(assessmentId);
+            } else {
+                displayError('No assessment ID provided.');
+            }
+
+            document.getElementById('logoutBtn').addEventListener('click', () => {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                window.location.href = 'auth.html';
+            });
+            
+            // ** ADDED EVENT LISTENER FOR THE FINALIZE BUTTON **
+            document.getElementById('finalize-button').addEventListener('click', () => {
+                if (assessmentId) {
+                    finalizeAssessment(assessmentId);
+                }
+            });
+        });
+
+        async function fetchAssessmentDetails(id) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                displayError('Authorization error. Please log in again.');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/assessments/${id}`, {
+                    method: 'GET',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.msg || 'Failed to fetch');
+                displayAssessment(data);
+            } catch (error) {
+                console.error('Fetch error:', error);
+                displayError(error.message);
+            }
+        }
+
+        function displayAssessment(assessment) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('assessment-content').classList.remove('hidden');
+            
+            document.getElementById('assessment-title').textContent = assessment.title;
+            document.getElementById('raw-text').textContent = assessment.rawText;
+
+            const questionsList = document.getElementById('questions-list');
+            questionsList.innerHTML = ''; 
+
+            if (assessment.questions && assessment.questions.length > 0) {
+                 assessment.questions.forEach((q, index) => {
+                    const questionEl = document.createElement('div');
+                    questionEl.className = 'p-4 border rounded-lg';
+                    
+                    let optionsHtml = q.options.map(opt => `<li class="text-gray-700">${opt}</li>`).join('');
+
+                    questionEl.innerHTML = `
+                        <p class="font-semibold text-gray-800">${q.questionText}</p>
+                        <ul class="list-disc list-inside mt-2 space-y-1">
+                            ${optionsHtml}
+                        </ul>
+                    `;
+                    questionsList.appendChild(questionEl);
+                });
+            } else {
+                questionsList.innerHTML = `<p class="text-orange-600 bg-orange-100 p-3 rounded-md">No structured MCQs could be parsed from this document. Only raw text is available.</p>`;
+            }
+            
+            // If already finalized, disable the button
+            if (assessment.isFinalized) {
+                const finalizeButton = document.getElementById('finalize-button');
+                finalizeButton.textContent = 'Finalized!';
+                finalizeButton.disabled = true;
+                finalizeButton.classList.remove('bg-green-500', 'hover:bg-green-600');
+                finalizeButton.classList.add('bg-gray-400', 'cursor-not-allowed');
+            }
+        }
+
+        function displayError(message) {
+            document.getElementById('loading').style.display = 'none';
+            const errorDiv = document.getElementById('error-message');
+            errorDiv.textContent = message;
+            errorDiv.classList.remove('hidden');
+        }
+
+        // ** ADDED NEW FUNCTION TO HANDLE FINALIZATION **
+        async function finalizeAssessment(id) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                displayError('Authorization error. Please log in again.');
+                return;
+            }
+
+            const finalizeButton = document.getElementById('finalize-button');
+            const successDiv = document.getElementById('success-message');
+            const errorDiv = document.getElementById('error-message');
+            finalizeButton.disabled = true;
+            finalizeButton.textContent = 'Finalizing...';
+            errorDiv.classList.add('hidden'); // Hide old errors
+            successDiv.classList.add('hidden'); // Hide old success messages
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/assessments/finalize/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.msg || 'Failed to finalize');
+
+                // Update UI to show success
+                finalizeButton.textContent = 'Finalized!';
+                finalizeButton.classList.remove('bg-green-500', 'hover:bg-green-600');
+                finalizeButton.classList.add('bg-gray-400', 'cursor-not-allowed');
+                
+                successDiv.textContent = 'Assessment finalized successfully! It is now available for users.';
+                successDiv.classList.remove('hidden');
+
+            } catch (error) {
+                console.error('Finalize error:', error);
+                displayError(error.message); // Show error in the main error display
+                finalizeButton.disabled = false;
+                finalizeButton.textContent = 'Confirm & Finalize';
+            }
+        }
+    </script>
+</body>
+</html>
